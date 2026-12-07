@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PWR-3000 Core Lab — 2D Reactor Physics Simulator</title>
+<style>
+  :root {
+    --bg: #080c14;
+    --panel: #101724;
+    --panel2: #151f30;
+    --border: #24324a;
+    --text: #e6edf7;
+    --muted: #8fa3bf;
+    --cyan: #38bdf8;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #c084fc;
+    --blue: #60a5fa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.35;
+    padding: 12px;
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .brand h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.3px; }
+  .badge {
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    cursor: pointer;
+    color: var(--text);
+  }
+  .badge.ok { border-color: #166534; background: #052e16; color: #4ade80; }
+  .badge.warn { border-color: #92400e; background: #451a03; color: #fbbf24; }
+  .badge.crit { border-color: #991b1b; background: #450a0a; color: #f87171; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
+
+  .top-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button {
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 6px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    color: var(--text);
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  button:hover { border-color: var(--cyan); }
+  button.active { background: #0c4a6e; border-color: var(--cyan); color: #fff; }
+  button.danger { background: #450a0a; border-color: #dc2626; color: #fecaca; }
+  button.danger:hover { background: #7f1d1d; }
+  button.amber { background: #451a03; border-color: #d97706; color: #fde68a; }
+
+  .six-bar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+  }
+  .six-title {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+  .six-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 8px;
+    align-items: center;
+  }
+  .factor-box {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 8px;
+    text-align: center;
+  }
+  .factor-box .sym { font-size: 0.75rem; color: var(--muted); }
+  .factor-box .val { font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--cyan); }
+  .factor-box.keff .val { color: var(--green); font-size: 1.15rem; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .card-hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .core-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    aspect-ratio: 1 / 1;
+    margin: 0 auto;
+  }
+  #coreCanvas { width: 100%; height: 100%; display: block; border-radius: 10px; }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+    font-size: 0.74rem;
+    color: var(--muted);
+    margin-top: 8px;
+  }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+
+  .ctrl-row { margin-bottom: 10px; }
+  .ctrl-lbl { display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 4px; }
+  input[type=range] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+  .btn-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  @media (min-width: 540px) { .kpi-grid { grid-template-columns: repeat(4, 1fr); } }
+  .kpi {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+  }
+  .kpi .lbl { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; }
+  .kpi .num { font-size: 1.08rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+  .beta-bar {
+    height: 10px;
+    border-radius: 999px;
+    background: #1e293b;
+    overflow: hidden;
+    display: flex;
+    margin: 6px 0;
+  }
+  #promptBar { background: var(--cyan); transition: width 0.1s; }
+  #delayedBar { background: var(--amber); transition: width 0.1s; }
+
+  table.budget { width: 100%; border-collapse: collapse; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+  table.budget td { padding: 4px 2px; border-bottom: 1px solid #1c273b; }
+  table.budget td:last-child { text-align: right; font-weight: 600; }
+  table.budget tr.total td { border-top: 1px solid var(--border); border-bottom: none; padding-top: 6px; font-weight: 700; font-size: 0.9rem; }
+
+  .chart-box { width: 100%; height: 155px; background: #090e18; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .chart-box canvas { width: 100%; height: 100%; display: block; }
+
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+    display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    max-width: 560px; width: 100%; padding: 16px;
+  }
+  .test-item {
+    display: flex; justify-content: space-between; gap: 8px;
+    padding: 7px 0; border-bottom: 1px solid #1e293b; font-size: 0.84rem;
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <h1>PWR-3000 Core Lab</h1>
+    <span id="statusBadge" class="badge ok">CRITICAL</span>
+    <button id="selftestBtn" class="badge ok">Physics Self-Test: CHECKING...</button>
+  </div>
+  <div class="top-actions">
+    <span id="simClock" style="font-size:0.82rem;color:var(--muted);font-variant-numeric:tabular-nums;">T+ 00:00:00</span>
+    <button id="pauseBtn">Freeze / Pause</button>
+    <button id="resetBtn">Reset Clean Core</button>
+  </div>
+</div>
+
+<!-- ALWAYS-VISIBLE 6-FACTOR FORMULA -->
+<div class="six-bar">
+  <div class="six-title">
+    <span>Six-Factor Formula: k<sub>eff</sub> = &eta; &middot; f &middot; p &middot; &epsilon; &middot; P<sub>FNL</sub> &middot; P<sub>TNL</sub></span>
+    <span>Leakage: Fast <strong id="fLeakFast" style="color:#fb923c">3.0%</strong> | Thermal <strong id="fLeakTherm" style="color:#f87171">1.0%</strong></span>
+  </div>
+  <div class="six-grid">
+    <div class="factor-box"><div class="sym">&eta; (Reprod.)</div><div class="val" id="fEta">1.8500</div></div>
+    <div class="factor-box"><div class="sym">f (Thermal Util.)</div><div class="val" id="fUtil">0.6456</div></div>
+    <div class="factor-box"><div class="sym">p (Res. Escape)</div><div class="val" id="fRes">0.8510</div></div>
+    <div class="factor-box"><div class="sym">&epsilon; (Fast Fission)</div><div class="val" id="fFast">1.0300</div></div>
+    <div class="factor-box"><div class="sym">P<sub>FNL</sub> (Fast NL)</div><div class="val" id="fPfnl">0.9662</div></div>
+    <div class="factor-box"><div class="sym">P<sub>TNL</sub> (Therm. NL)</div><div class="val" id="fPtnl">0.9887</div></div>
+    <div class="factor-box keff"><div class="sym">= k<sub>eff</sub></div><div class="val" id="fKeff">1.0000</div></div>
+  </div>
+</div>
+
+<div class="layout">
+  <!-- LEFT COLUMN: TOP-DOWN CORE & CONTROLS -->
+  <div>
+    <div class="card">
+      <div class="card-hdr">
+        <span>Top-Down Reactor Vessel &amp; Neutron Transport</span>
+        <span id="coreOverlayStatus" style="color:var(--cyan)">3.00 GWt</span>
+      </div>
+      <div class="core-wrap">
+        <canvas id="coreCanvas"></canvas>
+      </div>
+      <div class="legend">
+        <span><i class="dot" style="background:rgba(224,242,254,0.65)"></i>Fast n (2&times; speed)</span>
+        <span><i class="dot" style="background:#38bdf8"></i>Thermal n (1&times; speed)</span>
+        <span><i class="dot" style="background:#f59e0b"></i>Delayed n (U-235 &beta;=0.65%)</span>
+        <span><i class="dot" style="background:#f97316"></i>Leaking n</span>
+        <span><i class="dot" style="background:#c084fc"></i>Xe-135 Poison</span>
+        <span><i class="dot" style="background:#ef4444"></i>Boiling / Void</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr"><span>Reactor Controls &amp; Presets</span></div>
+      <div class="ctrl-row">
+        <div class="ctrl-lbl">
+          <span>Control Rod Bank Insertion (0% Out &ndash; 100% In)</span>
+          <strong id="rodVal">35.0%</strong>
+        </div>
+        <input type="range" id="rodSlider" min="0" max="100" step="0.2" value="35" />
+        <div class="btn-grid">
+          <button onclick="nudgeRods(-2)">Pull +2%</button>
+          <button onclick="nudgeRods(-0.4)">Pull +0.4%</button>
+          <button onclick="nudgeRods(0.4)">Insert +0.4%</button>
+          <button onclick="nudgeRods(2)">Insert +2%</button>
+          <button id="scramBtn" class="danger">SCRAM (100%)</button>
+        </div>
+      </div>
+
+      <div class="ctrl-row">
+        <div class="ctrl-lbl">
+          <span>Boron-10 Chemical Shim (<button id="boronToggle" style="padding:1px 7px;font-size:0.75rem;">Inject: OFF</button>)</span>
+          <strong id="boronVal">0 ppm</strong>
+        </div>
+        <input type="range" id="boronSlider" min="0" max="1500" step="10" value="0" />
+      </div>
+
+      <div class="ctrl-row">
+        <div class="ctrl-lbl">
+          <span>Primary Coolant Pump Flow</span>
+          <strong id="flowVal">100%</strong>
+        </div>
+        <input type="range" id="flowSlider" min="0" max="100" step="1" value="100" />
+      </div>
+
+      <div class="btn-grid">
+        <button id="pulseBtn">Startup Pulse</button>
+        <button id="megaPulseBtn" class="amber">MEGA PULSE (Force Surge)</button>
+      </div>
+
+      <div style="margin-top:10px;font-size:0.74rem;color:var(--muted);">DEMO PRESETS</div>
+      <div class="btn-grid">
+        <button data-preset="crit50">50% Steady Critical</button>
+        <button data-preset="full100">100% Full Power</button>
+        <button data-preset="step2">+2% Rod Pull Test</button>
+        <button data-preset="xenonPit">Hot SCRAM &amp; Xenon Pit</button>
+        <button data-preset="lofa">Coolant Loss (Boil-Off)</button>
+        <button data-preset="refuel">Refueling Shutdown</button>
+      </div>
+
+      <div style="margin-top:10px;font-size:0.74rem;color:var(--muted);">XENON-135 TIME-WARP &amp; ANALYTICAL JUMP</div>
+      <div class="btn-grid">
+        <button data-warp="1" class="active">1&times;</button>
+        <button data-warp="60">60&times;</button>
+        <button data-warp="600">600&times;</button>
+        <button data-warp="3600">3600&times;</button>
+        <button id="step15m">+15m</button>
+        <button id="step1h">+1h</button>
+        <button id="step4h">+4h</button>
+        <button id="step8h">+8h</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT COLUMN: TELEMETRY, BUDGET & DUAL GRAPHS -->
+  <div>
+    <div class="card">
+      <div class="card-hdr"><span>Kinetics &amp; Thermal-Hydraulics</span></div>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="lbl">k<sub>eff</sub></div><div class="num" id="keffVal">1.0000</div></div>
+        <div class="kpi"><div class="lbl">Reactivity</div><div class="num" id="rhoVal">0 pcm ($0.00)</div></div>
+        <div class="kpi"><div class="lbl">Thermal Power</div><div class="num" id="powerVal">3.00 GWt</div></div>
+        <div class="kpi"><div class="lbl">Period (T)</div><div class="num" id="periodVal">&infin;</div></div>
+        <div class="kpi"><div class="lbl">Fuel Temp (T<sub>f</sub>)</div><div class="num" id="tfVal">851 &deg;C</div></div>
+        <div class="kpi"><div class="lbl">Coolant (T<sub>m</sub>)</div><div class="num" id="tmVal">322 &deg;C</div></div>
+        <div class="kpi"><div class="lbl">Steam Void (&alpha;)</div><div class="num" id="voidVal">0.0%</div></div>
+        <div class="kpi"><div class="lbl">Xe-135 Worth</div><div class="num" id="xeVal" style="color:var(--purple)">-2842 pcm</div></div>
+      </div>
+
+      <div style="font-size:0.76rem;color:var(--muted);display:flex;justify-content:space-between;">
+        <span>U-235 Fission Share (&beta;<sub>eff</sub> = 0.65% = 650 pcm = $1.00)</span>
+        <span id="xeRateVal">dXe/dt: +0.0 pcm/min</span>
+      </div>
+      <div class="beta-bar">
+        <div id="promptBar" style="width:99.35%"></div>
+        <div id="delayedBar" style="width:0.65%"></div>
+      </div>
+      <div style="font-size:0.74rem;display:flex;justify-content:space-between;color:var(--muted);">
+        <span>Instantaneous Emission: <strong id="promptPct" style="color:var(--cyan)">99.35%</strong> Prompt</span>
+        <span><strong id="delayedPct" style="color:var(--amber)">0.65%</strong> Delayed</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr"><span>Live Reactivity Budget (Exact Marginal Worth)</span><span>pcm</span></div>
+      <table class="budget">
+        <tr><td>Clean HZP Excess (290&deg;C, 0% Rods)</td><td id="bBase" style="color:var(--green)">+7,407 pcm</td></tr>
+        <tr><td>Control Rods</td><td id="bRods">-2,020 pcm</td></tr>
+        <tr><td>Boron-10 Shim</td><td id="bBoron">0 pcm</td></tr>
+        <tr><td>Fuel Doppler Feedback</td><td id="bDoppler">-1,620 pcm</td></tr>
+        <tr><td>Moderator Temp &amp; Leakage</td><td id="bMtc">-925 pcm</td></tr>
+        <tr><td>Steam Void (&alpha;)</td><td id="bVoid">0 pcm</td></tr>
+        <tr><td>Xenon-135 Poison</td><td id="bXe" style="color:var(--purple)">-2,842 pcm</td></tr>
+        <tr class="total"><td>Net Reactivity (&rho;)</td><td id="bNet">0 pcm ($0.00)</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span>Graph 1: Thermal Power &amp; Delayed Precursors</span>
+        <span style="font-size:0.72rem;"><span style="color:var(--cyan)">&mdash; Power</span> &nbsp; <span style="color:var(--amber)">-- Precursors</span></span>
+      </div>
+      <div class="chart-box"><canvas id="powerCanvas"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span>Graph 2: Iodine-135 &amp; Xenon-135 Buildup (48h)</span>
+        <span style="font-size:0.72rem;"><span style="color:var(--blue)">-- I-135</span> &nbsp; <span style="color:var(--purple)">&mdash; Xe-135</span> &nbsp; <span style="color:var(--red)">-- Lockout</span></span>
+      </div>
+      <div class="chart-box"><canvas id="xeCanvas"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- SELF-TEST MODAL -->
+<div id="testModal" class="modal-bg">
+  <div class="modal">
+    <div class="card-hdr" style="margin-bottom:10px;">
+      <span>Automated Reactor Physics Verification Suite</span>
+      <button id="closeModal">Close</button>
+    </div>
+    <div id="testResults"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // === 1. PHYSICAL CONSTANTS (U-235 6-GROUP, REALISTIC PWR-3000) ===
+  const BETA_I = [0.000215, 0.001424, 0.001274, 0.002568, 0.000748, 0.000271]; // sum = 0.006500 (0.65%)
+  const LAMBDA_I = [0.0124, 0.0305, 0.111, 0.301, 1.14, 3.01];
+  const BETA_EFF = 0.0065; // 650 pcm = $1.00
+  const LAMBDA_GEN = 0.0005; // 5e-4 s prompt generation time
+
+  const LAMBDA_I135 = Math.LN2 / (6.57 * 3600);  // 2.930e-5 s^-1
+  const LAMBDA_XE135 = Math.LN2 / (9.14 * 3600); // 2.106e-5 s^-1
+  const XE_BURN = 9.0e-5; // sigma_X * phi_100% (s^-1) -> realistic ~2.05x Xe peak
+  const GAMMA_RATIO = 0.0024 / 0.0639; // direct Xe / I yield ratio
+
+  const T_IN = 290;
+  const T_SAT = 345;
+  const T_MELT = 2850;
+  const P_RATED = 3.0; // GWt
+  const U_FC = 3.0 / 530; // Fuel->Coolant conductance so 3 GWt gives Tf-Tm = 530 C (~852 C)
+  const C_F = U_FC * 4.5; // 4.5s fuel thermal time constant
+  const U_COOL = 3.0 / 32; // Primary cooling so 3 GWt at 100% flow gives Tm = 322 C
+  const C_M = 1.2; // Moderator heat capacity
+
+  // === 2. UNIFIED 6-FACTOR PHYSICS ENGINE ===
+  function rodAbsorption(pct) {
+    const u = Math.max(0, Math.min(1, pct / 100));
+    return 0.065 * u + 0.015 * u * u + 0.474 * Math.pow(u, 5);
+  }
+
+  function computeSixFactors(p) {
+    const eta = 1.8500;
+    const eps = 1.0300 + 0.025 * p.voidFrac;
+    const dopplerTerm = 1 + 2.1e-4 * (p.tf - 290);
+    const modDensity = Math.max(0.32, (1 - 0.68 * p.voidFrac) * (1 - 0.0011 * (p.tm - 290)));
+    const resP = Math.exp(-0.139262 * (dopplerTerm / modDensity));
+
+    const pFnl = 1 / (1 + 0.030928 * (1 + 3.2 * p.voidFrac + 0.004 * (p.tm - 290)));
+    const pTnl = 1 / (1 + 0.010101 * (1 + 4.0 * p.voidFrac + 0.004 * (p.tm - 290)));
+
+    const aMod = 0.474078 * (1 - 0.10 * p.voidFrac);
+    const aRods = rodAbsorption(p.rods);
+    const aBoron = p.boronOn ? 1.55e-4 * p.boronPpm : 0;
+    const aXe = 0.044 * p.xe;
+    const f = 1.0 / (1.0 + aMod + aRods + aBoron + aXe);
+
+    const k = eta * f * resP * eps * pFnl * pTnl;
+    const rho = (k - 1) / k;
+    return { eta, f, p: resP, eps, pFnl, pTnl, k, rho };
+  }
+
+  function rhoPcmOf(params) {
+    const { rho } = computeSixFactors(params);
+    return rho * 1e5;
+  }
+
+  // Exact analytical Xenon-135 / Iodine-135 ODE integrator over arbitrary dt (seconds)
+  function advanceXenonExact(I0, X0, pNorm, dt) {
+    if (dt <= 0) return { I: I0, X: X0 };
+    const eI = Math.exp(-LAMBDA_I135 * dt);
+    const I1 = pNorm + (I0 - pNorm) * eI;
+
+    const kX = LAMBDA_XE135 + XE_BURN * pNorm;
+    const eX = Math.exp(-kX * dt);
+    const Xinf = (LAMBDA_I135 * (1 + GAMMA_RATIO) * pNorm) / kX;
+    const dI = I0 - pNorm;
+
+    let trans;
+    if (Math.abs(kX - LAMBDA_I135) > 1e-10) {
+      trans = (LAMBDA_I135 * dI / (kX - LAMBDA_I135)) * (eI - eX);
+    } else {
+      trans = LAMBDA_I135 * dI * dt * eI;
+    }
+    const X1 = Math.max(0, Xinf + (X0 - Xinf) * eX + trans);
+    return { I: Math.max(0, I1), X: X1 };
+  }
+
+  // === 3. SIMULATION STATE ===
+  let state = {};
+  let powerHistory = [];
+  let xeHistory = [];
+  let paused = false;
+  let warp = 1;
+  let lastTs = performance.now();
+  let sampleAccum = 0;
+  let xeSampleAccum = 0;
+
+  function makeCriticalSteadyState(pNorm, rodsPct, boronPpm = 0) {
+    const tm = T_IN + (32 * pNorm);
+    const tf = tm + (530 * pNorm);
+    const xe = ((LAMBDA_I135 * (1 + GAMMA_RATIO) * pNorm) / (LAMBDA_XE135 + XE_BURN * pNorm));
+    // Solve exact rod position for k=1.000 if not forced, or adjust rods slightly
+    const s = {
+      n: pNorm,
+      C: BETA_I.map(b => (b / (LAMBDA_GEN * LAMBDA_I[BETA_I.indexOf(b)])) * pNorm),
+      tf, tm, tBulk: tm, voidFrac: 0,
+      rods: rodsPct, boronOn: boronPpm > 0, boronPpm,
+      flow: 100, I: pNorm, xe,
+      simSec: 0, melted: false, extSource: 1e-6,
+      promptFrac: 0.9935, delayedFrac: 0.0065, periodStr: '∞'
+    };
+    // Fine-tune rod position numerically so k_eff === 1.00000
+    let lo = 0, hi = 100;
+    for (let it = 0; it < 35; it++) {
+      const mid = 0.5 * (lo + hi);
+      const { k } = computeSixFactors({ ...s, rods: mid });
+      if (k > 1) lo = mid; else hi = mid;
+    }
+    s.rods = 0.5 * (lo + hi);
+    return s;
+  }
+
+  function resetToPreset(name) {
+    powerHistory = [];
+    xeHistory = [];
+    if (name === 'full100') {
+      state = makeCriticalSteadyState(1.0, 35, 0);
+    } else if (name === 'crit50') {
+      state = makeCriticalSteadyState(0.5, 50, 0);
+    } else if (name === 'step2') {
+      state = makeCriticalSteadyState(0.5, 50, 0);
+      state.rods = Math.max(0, state.rods - 2.0);
+    } else if (name === 'xenonPit') {
+      state = makeCriticalSteadyState(1.0, 30, 250);
+      state.rods = 100;
+      state.boronOn = true;
+      state.boronPpm = 250;
+    } else if (name === 'lofa') {
+      state = makeCriticalSteadyState(1.0, 35, 0);
+      state.flow = 0;
+    } else if (name === 'refuel') {
+      state = {
+        n: 1e-7, C: BETA_I.map(() => 0),
+        tf: 60, tm: 60, tBulk: 60, voidFrac: 0,
+        rods: 100, boronOn: true, boronPpm: 1500,
+        flow: 25, I: 0, xe: 0,
+        simSec: 0, melted: false, extSource: 1e-7,
+        promptFrac: 0.9935, delayedFrac: 0.0065, periodStr: '∞'
+      };
+    } else {
+      // Clean cold/HZP critical startup
+      state = makeCriticalSteadyState(1.0, 35, 0);
+    }
+    syncInputsFromState();
+    recordPowerSample();
+    recordXeSample();
+  }
+
+  // === 4. BACKWARD EULER POINT KINETICS + THERMAL STEP ===
+  function stepPhysics(s, dtKin, dtXe) {
+    const sf = computeSixFactors(s);
+    const rho = sf.rho;
+
+    // Adaptive sub-stepping for stiff prompt-critical transients
+    const maxStep = rho > BETA_EFF * 0.4 ? Math.max(1e-4, 0.35 * LAMBDA_GEN / Math.max(rho, 1e-4)) : 0.05;
+    const steps = Math.min(200, Math.max(1, Math.ceil(dtKin / maxStep)));
+    const h = dtKin / steps;
+
+    let promptEmit = 0, delayedEmit = 0;
+
+    for (let st = 0; st < steps; st++) {
+      const fCur = computeSixFactors(s);
+      const r = fCur.rho;
+      let sumTerm = 0;
+      let sumSrc = 0;
+      for (let i = 0; i < 6; i++) {
+        const inv = 1 / (1 + h * LAMBDA_I[i]);
+        sumTerm += BETA_I[i] / (LAMBDA_GEN * (1 + h * LAMBDA_I[i]));
+        sumSrc += LAMBDA_I[i] * s.C[i] * inv;
+      }
+      const denom = (1 / h) - (r / LAMBDA_GEN) + sumTerm;
+      const num = (s.n / h) + sumSrc + s.extSource;
+      const nNew = Math.max(1e-9, Math.min(12.0, num / Math.max(denom, 1e-4)));
+
+      for (let i = 0; i < 6; i++) {
+        s.C[i] = (s.C[i] + h * (BETA_I[i] / LAMBDA_GEN) * nNew) / (1 + h * LAMBDA_I[i]);
+      }
+
+      promptEmit = Math.max(0, (1 - BETA_EFF) * (nNew / LAMBDA_GEN));
+      delayedEmit = 0;
+      for (let i = 0; i < 6; i++) delayedEmit += LAMBDA_I[i] * s.C[i];
+
+      const pGWt = P_RATED * nNew;
+      const htcFactor = 1 - 0.55 * s.voidFrac * s.voidFrac;
+      const qTransfer = U_FC * htcFactor * (s.tf - s.tm);
+      s.tf += h * ((pGWt - qTransfer) / C_F);
+      s.tf = Math.max(25, Math.min(3600, s.tf));
+
+      const fEff = Math.max(0.03, s.flow / 100);
+      const qCool = U_COOL * fEff * (s.tm - T_IN);
+      s.tBulk += h * ((qTransfer - qCool) / C_M);
+      s.tBulk = Math.max(25, Math.min(430, s.tBulk));
+
+      // Strict enthalpy-locked Tm & Void (impossible to desync!)
+      s.tm = Math.min(T_SAT, s.tBulk);
+      s.voidFrac = s.tBulk <= T_SAT ? 0 : Math.min(1, (s.tBulk - T_SAT) / 65);
+
+      const dN = nNew - s.n;
+      s.periodStr = Math.abs(dN) < 1e-8 * s.n ? '∞' : ((s.n * h / dN).toFixed(1) + ' s');
+      s.n = nNew;
+
+      if (s.tf >= T_MELT || pGWt >= 10.0) {
+        s.melted = true;
+      }
+    }
+
+    const totEmit = promptEmit + delayedEmit + 1e-9;
+    s.promptFrac = promptEmit / totEmit;
+    s.delayedFrac = delayedEmit / totEmit;
+
+    // Advance Xenon & Iodine analytically
+    const xeRes = advanceXenonExact(s.I, s.xe, s.n, dtXe);
+    s.I = xeRes.I;
+    s.xe = xeRes.X;
+    s.simSec += dtXe;
+  }
+
+  function recordPowerSample() {
+    let cSum = 0;
+    for (let i = 0; i < 6; i++) cSum += LAMBDA_I[i] * state.C[i];
+    const precEquiv = cSum * LAMBDA_GEN / BETA_EFF;
+    powerHistory.push({ p: state.n * P_RATED, c: precEquiv * P_RATED });
+    if (powerHistory.length > 180) powerHistory.shift();
+  }
+
+  function recordXeSample() {
+    const baseClean = rhoPcmOf({ ...state, rods: 0, xe: 0, voidFrac: 0 });
+    const xeWorth = Math.max(0, rhoPcmOf({ ...state, xe: 0 }) - rhoPcmOf(state));
+    const iWorth = state.I * 2850;
+    xeHistory.push({ t: state.simSec / 3600, xe: xeWorth, iod: iWorth, limit: Math.max(0, baseClean) });
+    if (xeHistory.length > 260) xeHistory.shift();
+  }
+
+  function jumpTime(seconds) {
+    const chunks = 24;
+    const dt = seconds / chunks;
+    for (let i = 0; i < chunks; i++) {
+      const xeRes = advanceXenonExact(state.I, state.xe, state.n, dt);
+      state.I = xeRes.I;
+      state.xe = xeRes.X;
+      state.simSec += dt;
+      // Settle fast thermal/kinetics gently across each chunk
+      stepPhysics(state, 0.5, 0);
+      recordXeSample();
+    }
+    recordPowerSample();
+  }
+
+  // === 5. AUTOMATED PHYSICS SELF-TEST SUITE ===
+  function runSelfTests() {
+    const tests = [];
+
+    // 1. 6-factor exact product identity
+    const f1 = computeSixFactors({ tf: 850, tm: 322, voidFrac: 0.2, rods: 42, boronOn: true, boronPpm: 200, xe: 1.1 });
+    const prod = f1.eta * f1.f * f1.p * f1.eps * f1.pFnl * f1.pTnl;
+    tests.push({
+      name: '6-Factor Product Identity (k_eff = η·f·p·ε·P_FNL·P_TNL)',
+      pass: Math.abs(prod - f1.k) < 1e-6,
+      detail: `Product = ${prod.toFixed(6)}, k_eff = ${f1.k.toFixed(6)}`
+    });
+
+    // 2. Delayed neutron fraction == 0.65% (not 27%)
+    const bSum = BETA_I.reduce((a, b) => a + b, 0);
+    tests.push({
+      name: 'Delayed Neutron Fraction (β_eff = 0.65%, not 27%)',
+      pass: Math.abs(bSum - 0.0065) < 1e-6,
+      detail: `Sum β_i = ${(bSum * 100).toFixed(2)}% (${(bSum * 1e5).toFixed(0)} pcm)`
+    });
+
+    // 3. +2% rod pull from 50% critical stabilizes without melting
+    const s3 = makeCriticalSteadyState(0.5, 50, 0);
+    s3.rods = Math.max(0, s3.rods - 2.0);
+    for (let i = 0; i < 600; i++) stepPhysics(s3, 0.1, 0.1);
+    tests.push({
+      name: '+2% Rod Pull Stability (No Runaway Meltdown)',
+      pass: !s3.melted && s3.n * P_RATED < 3.5 && s3.tf < 1200,
+      detail: `Settled at ${(s3.n * P_RATED).toFixed(2)} GWt, Tf = ${s3.tf.toFixed(0)} °C`
+    });
+
+    // 4. Full SCRAM (100% rods) drives k_eff < 0.80
+    const fScram = computeSixFactors({ tf: 290, tm: 290, voidFrac: 0, rods: 100, boronOn: false, boronPpm: 0, xe: 0 });
+    tests.push({
+      name: '100% SCRAM Shutdown Worth (k_eff < 0.80)',
+      pass: fScram.k < 0.80,
+      detail: `k_eff = ${fScram.k.toFixed(4)} (${(fScram.rho * 1e5).toFixed(0)} pcm)`
+    });
+
+    // 5. 100% Steam Void Boil-Off drives k_eff < 0.70 (even at 0% rods)
+    const fVoid = computeSixFactors({ tf: 900, tm: 345, voidFrac: 1.0, rods: 0, boronOn: false, boronPpm: 0, xe: 0 });
+    tests.push({
+      name: '100% Steam Void Boil-Off (k_eff < 0.70, 0% Rods)',
+      pass: fVoid.k < 0.70,
+      detail: `k_eff = ${fVoid.k.toFixed(4)} (${(fVoid.rho * 1e5).toFixed(0)} pcm)`
+    });
+
+    // 6. Post-SCRAM Xenon Pit peaks > 4500 pcm and decays below 1000 pcm by 40h
+    let I = 1.0, X = 1.0;
+    let peakX = 0;
+    for (let h = 0; h < 40; h++) {
+      const r = advanceXenonExact(I, X, 0, 3600);
+      I = r.I; X = r.X;
+      if (X > peakX) peakX = X;
+    }
+    const peakWorth = rhoPcmOf({ tf: 290, tm: 290, voidFrac: 0, rods: 0, boronOn: false, boronPpm: 0, xe: 0 }) -
+                      rhoPcmOf({ tf: 290, tm: 290, voidFrac: 0, rods: 0, boronOn: false, boronPpm: 0, xe: peakX });
+    const endWorth = rhoPcmOf({ tf: 290, tm: 290, voidFrac: 0, rods: 0, boronOn: false, boronPpm: 0, xe: 0 }) -
+                     rhoPcmOf({ tf: 290, tm: 290, voidFrac: 0, rods: 0, boronOn: false, boronPpm: 0, xe: X });
+    tests.push({
+      name: 'Analytical Xenon-135 Peak (>4,500 pcm) & 40h Decay (<1,000 pcm)',
+      pass: peakWorth > 4500 && endWorth < 1000,
+      detail: `Peak = -${peakWorth.toFixed(0)} pcm, 40h = -${endWorth.toFixed(0)} pcm`
+    });
+
+    const allPass = tests.every(t => t.pass);
+    const btn = document.getElementById('selftestBtn');
+    btn.textContent = `Physics Self-Test: ${allPass ? 'PASS (6/6)' : 'CHECK'}`;
+    btn.className = `badge ${allPass ? 'ok' : 'crit'}`;
+
+    const resEl = document.getElementById('testResults');
+    resEl.innerHTML = tests.map(t => `
+      <div class="test-item">
+        <div>
+          <div style="font-weight:600">${t.name}</div>
+          <div style="color:var(--muted);font-size:0.78rem">${t.detail}</div>
+        </div>
+        <strong style="color:${t.pass ? '#4ade80' : '#f87171'}">${t.pass ? 'PASS' : 'FAIL'}</strong>
+      </div>
+    `).join('');
+  }
+
+  // === 6. TOP-DOWN CORE VISUALIZATION (FAST / THERMAL / DELAYED / LEAKAGE) ===
+  const coreCanvas = document.getElementById('coreCanvas');
+  const ctx = coreCanvas.getContext('2d');
+
+  // Generate 37 symmetric fuel assemblies inside circular core
+  const ASSEMBLIES = [];
+  const ROD_SLOTS = [];
+  for (let gx = -3; gx <= 3; gx++) {
+    for (let gy = -3; gy <= 3; gy++) {
+      if (gx * gx + gy * gy <= 10.5) {
+        ASSEMBLIES.push({ gx, gy });
+        if ((Math.abs(gx) + Math.abs(gy)) % 2 === 1 && gx * gx + gy * gy <= 9) {
+          ROD_SLOTS.push({ gx, gy });
+        }
+      }
+    }
+  }
+
+  let neutrons = [];
+  let bubbles = [];
+
+  function spawnNeutron(type, fromAssembly) {
+    const a = fromAssembly || ASSEMBLIES[Math.floor(Math.random() * ASSEMBLIES.length)];
+    const px = a.gx * 0.22 + (Math.random() - 0.5) * 0.10;
+    const py = a.gy * 0.22 + (Math.random() - 0.5) * 0.10;
+    const ang = Math.random() * Math.PI * 2;
+    const isFast = type !== 'thermal';
+    neutrons.push({
+      x: px, y: py,
+      vx: Math.cos(ang), vy: Math.sin(ang),
+      type, // 'fast' | 'thermal' | 'delayed' | 'leaking'
+      modDist: 0,
+      life: 1.0,
+      fast: isFast
+    });
+  }
+
+  function updateParticles(dtReal, sf) {
+    const targetCount = Math.min(240, Math.max(6, Math.round(14 + state.n * 110)));
+    while (neutrons.length < targetCount) {
+      const r = Math.random();
+      if (r < state.delayedFrac * 1.8) spawnNeutron('delayed');
+      else spawnNeutron('fast');
+    }
+
+    const leakProb = (1 - sf.pFnl) + (1 - sf.pTnl);
+    const modRate = Math.max(0.08, 1 - 0.85 * state.voidFrac);
+
+    for (let i = neutrons.length - 1; i >= 0; i--) {
+      const p = neutrons[i];
+      const spd = p.fast ? 0.95 : 0.46; // 2x speed fast vs 1x thermal
+      p.x += p.vx * spd * dtReal;
+      p.y += p.vy * spd * dtReal;
+      p.life -= dtReal * (p.type === 'leaking' ? 1.4 : 0.35);
+
+      const dist = Math.hypot(p.x, p.y);
+      if (p.type !== 'leaking') {
+        p.modDist += spd * dtReal * modRate;
+        if (p.fast && p.modDist > 0.24) {
+          p.fast = false;
+          if (p.type === 'fast') p.type = 'thermal';
+        }
+        // Core boundary leakage check
+        if (dist > 0.84) {
+          if (Math.random() < leakProb * 2.5) {
+            p.type = 'leaking';
+            p.life = 0.55;
+          } else {
+            // Reflector bounce back into core
+            const nx = p.x / dist, ny = p.y / dist;
+            const dot = p.vx * nx + p.vy * ny;
+            p.vx -= 2 * dot * nx;
+            p.vy -= 2 * dot * ny;
+            p.x = nx * 0.83;
+            p.y = ny * 0.83;
+          }
+        }
+      }
+
+      if (p.life <= 0 || dist > 1.05) {
+        neutrons.splice(i, 1);
+      }
+    }
+
+    // Steam void bubbles
+    const targetBubbles = Math.round(state.voidFrac * 90);
+    while (bubbles.length < targetBubbles) {
+      const ang = Math.random() * Math.PI * 2;
+      const rad = Math.sqrt(Math.random()) * 0.78;
+      bubbles.push({ x: Math.cos(ang) * rad, y: Math.sin(ang) * rad, r: 2 + Math.random() * 4, life: 1 });
+    }
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      bubbles[i].life -= dtReal * 0.9;
+      if (bubbles[i].life <= 0) bubbles.splice(i, 1);
+    }
+  }
+
+  function drawCore(sf) {
+    const rect = coreCanvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(200, Math.round(rect.width));
+    const h = Math.max(200, Math.round(rect.height));
+    if (coreCanvas.width !== w * dpr || coreCanvas.height !== h * dpr) {
+      coreCanvas.width = w * dpr;
+      coreCanvas.height = h * dpr;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const cx = w / 2, cy = h / 2;
+    const R = Math.min(w, h) * 0.45;
+
+    // Outer Biological Shield & Vessel
+    ctx.fillStyle = '#0c121e';
+    ctx.beginPath(); ctx.arc(cx, cy, R * 1.08, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = state.melted ? '#ef4444' : '#334155';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Moderator Color: Blue -> Red (Temp/Void) + Purple (Xenon-135)
+    const heatT = Math.max(0, Math.min(1, (state.tm - 290) / 55));
+    const xeT = Math.min(1, state.xe / 1.8);
+    const vT = state.voidFrac;
+
+    let rCol = Math.round(14 + 190 * Math.max(heatT * 0.65, vT));
+    let gCol = Math.round(62 * (1 - vT * 0.85) + 20 * xeT);
+    let bCol = Math.round(135 * (1 - vT * 0.75) + 115 * xeT);
+    if (state.boronOn) gCol = Math.min(255, gCol + Math.round(25 * (state.boronPpm / 1500)));
+
+    ctx.fillStyle = `rgb(${rCol},${gCol},${bCol})`;
+    ctx.beginPath(); ctx.arc(cx, cy, R * 0.88, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Draw 37 Square Fuel Assemblies + 2x2 Circular UO2 Pins
+    const cellSize = R * 0.19;
+    const rodFrac = state.rods / 100;
+
+    for (const a of ASSEMBLIES) {
+      const ax = cx + a.gx * R * 0.22;
+      const ay = cy + a.gy * R * 0.22;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.fillRect(ax - cellSize / 2, ay - cellSize / 2, cellSize, cellSize);
+      ctx.strokeRect(ax - cellSize / 2, ay - cellSize / 2, cellSize, cellSize);
+
+      // 4 circular fuel pins per assembly
+      const pinOff = cellSize * 0.23;
+      const pinR = cellSize * 0.15;
+      const fuelGlow = Math.min(1, Math.max(0, (state.tf - 300) / 2200));
+      const pinColor = state.melted
+        ? '#ff4500'
+        : `rgb(${Math.round(100 + 155 * fuelGlow)}, ${Math.round(115 + 75 * fuelGlow)}, ${Math.round(130 - 90 * fuelGlow)})`;
+
+      for (const sx of [-1, 1]) {
+        for (const sy of [-1, 1]) {
+          ctx.fillStyle = pinColor;
+          ctx.beginPath();
+          ctx.arc(ax + sx * pinOff, ay + sy * pinOff, pinR, 0, Math.PI * 2);
+          ctx.fill();
+          if (state.delayedFrac > 0.01 || state.n > 0.1) {
+            ctx.fillStyle = `rgba(245, 158, 11, ${Math.min(0.65, state.n * 0.25)})`;
+            ctx.beginPath();
+            ctx.arc(ax + sx * pinOff, ay + sy * pinOff, pinR * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+
+    // Control Rod Clusters
+    for (const rs of ROD_SLOTS) {
+      const rx = cx + rs.gx * R * 0.22;
+      const ry = cy + rs.gy * R * 0.22;
+      ctx.strokeStyle = `rgba(226, 232, 240, ${0.15 + 0.8 * rodFrac})`;
+      ctx.lineWidth = 2 + 2.5 * rodFrac;
+      ctx.beginPath();
+      ctx.moveTo(rx - cellSize * 0.35, ry); ctx.lineTo(rx + cellSize * 0.35, ry);
+      ctx.moveTo(rx, ry - cellSize * 0.35); ctx.lineTo(rx, ry + cellSize * 0.35);
+      ctx.stroke();
+    }
+
+    // Steam Void Bubbles
+    for (const b of bubbles) {
+      ctx.strokeStyle = `rgba(254, 202, 202, ${b.life * 0.7})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx + b.x * R, cy + b.y * R, b.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Neutrons (Fast transparent 2x, Thermal solid 1x, Delayed amber, Leaking orange-red streaks)
+    for (const n of neutrons) {
+      const nx = cx + n.x * R;
+      const ny = cy + n.y * R;
+      if (n.type === 'leaking') {
+        ctx.strokeStyle = `rgba(249, 115, 22, ${n.life})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(nx, ny);
+        ctx.lineTo(nx - n.vx * 11, ny - n.vy * 11);
+        ctx.stroke();
+      } else if (n.type === 'delayed') {
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath(); ctx.arc(nx, ny, 3.2, 0, Math.PI * 2); ctx.fill();
+      } else if (n.fast) {
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.52)';
+        ctx.beginPath(); ctx.arc(nx, ny, 2.5, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.arc(nx, ny, 3.3, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    if (state.melted) {
+      ctx.fillStyle = 'rgba(127, 29, 29, 0.42)';
+      ctx.beginPath(); ctx.arc(cx, cy, R * 0.88, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fecaca';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CORE MELTDOWN', cx, cy);
+    }
+  }
+
+  // === 7. STRIP CHARTS (POWER & DEDICATED IODINE/XENON) ===
+  function setupChart(canvas) {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(180, Math.round(rect.width));
+    const h = Math.max(100, Math.round(rect.height));
+    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+    }
+    const c = canvas.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    return { c, w, h };
+  }
+
+  function drawPowerChart() {
+    const { c, w, h } = setupChart(document.getElementById('powerCanvas'));
+    const maxY = 10;
+    c.strokeStyle = '#1e293b';
+    c.lineWidth = 1;
+    for (const gv of [0, 3, 6, 9]) {
+      const y = h - 14 - (gv / maxY) * (h - 24);
+      c.beginPath(); c.moveTo(32, y); c.lineTo(w - 8, y); c.stroke();
+      c.fillStyle = '#64748b'; c.font = '10px sans-serif';
+      c.fillText(gv + 'G', 4, y + 3);
+    }
+    if (powerHistory.length < 2) return;
+
+    const plotLine = (key, color, dashed) => {
+      c.strokeStyle = color;
+      c.lineWidth = 2;
+      c.setLineDash(dashed ? [4, 3] : []);
+      c.beginPath();
+      powerHistory.forEach((pt, idx) => {
+        const x = 32 + (idx / (powerHistory.length - 1)) * (w - 40);
+        const y = h - 14 - (Math.min(maxY, pt[key]) / maxY) * (h - 24);
+        if (idx === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      });
+      c.stroke();
+      c.setLineDash([]);
+    };
+    plotLine('c', '#f59e0b', true);
+    plotLine('p', '#38bdf8', false);
+  }
+
+  function drawXeChart() {
+    const { c, w, h } = setupChart(document.getElementById('xeCanvas'));
+    const maxPcm = 7000;
+    c.strokeStyle = '#1e293b';
+    c.lineWidth = 1;
+    for (const val of [0, 2000, 4000, 6000]) {
+      const y = h - 14 - (val / maxPcm) * (h - 24);
+      c.beginPath(); c.moveTo(38, y); c.lineTo(w - 8, y); c.stroke();
+      c.fillStyle = '#64748b'; c.font = '10px sans-serif';
+      c.fillText((val / 1000) + 'k', 6, y + 3);
+    }
+
+    if (xeHistory.length < 1) return;
+    // Draw Available Excess Reactivity Lockout line
+    const lim = Math.min(maxPcm, xeHistory[xeHistory.length - 1].limit);
+    const yLim = h - 14 - (lim / maxPcm) * (h - 24);
+    c.strokeStyle = 'rgba(239, 68, 68, 0.75)';
+    c.setLineDash([5, 4]);
+    c.beginPath(); c.moveTo(38, yLim); c.lineTo(w - 8, yLim); c.stroke();
+    c.setLineDash([]);
+    c.fillStyle = '#f87171'; c.font = '10px sans-serif';
+    c.fillText('Restart Limit', w - 72, Math.max(12, yLim - 4));
+
+    if (xeHistory.length < 2) return;
+    const plotXe = (key, color, dashed) => {
+      c.strokeStyle = color;
+      c.lineWidth = 2;
+      c.setLineDash(dashed ? [4, 3] : []);
+      c.beginPath();
+      xeHistory.forEach((pt, idx) => {
+        const x = 38 + (idx / (xeHistory.length - 1)) * (w - 46);
+        const y = h - 14 - (Math.min(maxPcm, pt[key]) / maxPcm) * (h - 24);
+        if (idx === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      });
+      c.stroke();
+      c.setLineDash([]);
+    };
+    plotXe('iod', '#60a5fa', true);
+    plotXe('xe', '#c084fc', false);
+  }
+
+  // === 8. UI UPDATE & MARGINAL REACTIVITY BUDGET ===
+  function fmtPcm(v) { return (v >= 0 ? '+' : '') + Math.round(v).toLocaleString() + ' pcm'; }
+
+  function updateUI(sf) {
+    const rhoPcm = sf.rho * 1e5;
+    const dollars = rhoPcm / 650;
+
+    document.getElementById('fEta').textContent = sf.eta.toFixed(4);
+    document.getElementById('fUtil').textContent = sf.f.toFixed(4);
+    document.getElementById('fRes').textContent = sf.p.toFixed(4);
+    document.getElementById('fFast').textContent = sf.eps.toFixed(4);
+    document.getElementById('fPfnl').textContent = sf.pFnl.toFixed(4);
+    document.getElementById('fPtnl').textContent = sf.pTnl.toFixed(4);
+    document.getElementById('fKeff').textContent = sf.k.toFixed(4);
+    document.getElementById('fLeakFast').textContent = ((1 - sf.pFnl) * 100).toFixed(2) + '%';
+    document.getElementById('fLeakTherm').textContent = ((1 - sf.pTnl) * 100).toFixed(2) + '%';
+
+    document.getElementById('keffVal').textContent = sf.k.toFixed(4);
+    document.getElementById('rhoVal').textContent = `${Math.round(rhoPcm)} pcm ($${dollars.toFixed(2)})`;
+    document.getElementById('powerVal').textContent = (state.n * P_RATED).toFixed(2) + ' GWt';
+    document.getElementById('coreOverlayStatus').textContent =
+      state.voidFrac >= 0.99 ? 'BOILED DRY (100% VOID)' : `${(state.n * P_RATED).toFixed(2)} GWt`;
+    document.getElementById('periodVal').textContent = state.periodStr;
+    document.getElementById('tfVal').textContent = `${Math.round(state.tf)} °C`;
+    document.getElementById('tmVal').textContent = `${Math.round(state.tm)} °C`;
+    document.getElementById('voidVal').textContent = `${(state.voidFrac * 100).toFixed(1)}%`;
+
+    // Sequential exact reactivity decomposition (sums identically to Net Reactivity!)
+    const s0 = { tf: 290, tm: 290, voidFrac: 0, rods: 0, boronOn: false, boronPpm: 0, xe: 0 };
+    const r0 = rhoPcmOf(s0);
+    const s1 = { ...s0, rods: state.rods };
+    const r1 = rhoPcmOf(s1);
+    const s2 = { ...s1, boronOn: state.boronOn, boronPpm: state.boronPpm };
+    const r2 = rhoPcmOf(s2);
+    const s3 = { ...s2, tf: state.tf };
+    const r3 = rhoPcmOf(s3);
+    const s4 = { ...s3, tm: state.tm };
+    const r4 = rhoPcmOf(s4);
+    const s5 = { ...s4, voidFrac: state.voidFrac };
+    const r5 = rhoPcmOf(s5);
+    const s6 = { ...s5, xe: state.xe };
+    const r6 = rhoPcmOf(s6);
+
+    const xeWorth = r6 - r5;
+    document.getElementById('xeVal').textContent = `${xeWorth.toFixed(1)} pcm`;
+    const dXedt = LAMBDA_I135 * state.I + LAMBDA_I135 * GAMMA_RATIO * state.n - (LAMBDA_XE135 + XE_BURN * state.n) * state.xe;
+    const dXePcmMin = dXedt * 60 * (-2850);
+    document.getElementById('xeRateVal').textContent = `dXe/dt: ${dXePcmMin >= 0 ? '+' : ''}${dXePcmMin.toFixed(1)} pcm/min`;
+
+    document.getElementById('bBase').textContent = fmtPcm(r0);
+    document.getElementById('bRods').textContent = fmtPcm(r1 - r0);
+    document.getElementById('bBoron').textContent = fmtPcm(r2 - r1);
+    document.getElementById('bDoppler').textContent = fmtPcm(r3 - r2);
+    document.getElementById('bMtc').textContent = fmtPcm(r4 - r3);
+    document.getElementById('bVoid').textContent = fmtPcm(r5 - r4);
+    document.getElementById('bXe').textContent = fmtPcm(xeWorth);
+    document.getElementById('bNet').textContent = `${fmtPcm(r6)} ($${(r6 / 650).toFixed(2)})`;
+
+    document.getElementById('promptPct').textContent = (state.promptFrac * 100).toFixed(2) + '%';
+    document.getElementById('delayedPct').textContent = (state.delayedFrac * 100).toFixed(2) + '%';
+    document.getElementById('promptBar').style.width = (state.promptFrac * 100) + '%';
+    document.getElementById('delayedBar').style.width = (state.delayedFrac * 100) + '%';
+
+    const sec = Math.floor(state.simSec);
+    const hh = String(Math.floor(sec / 3600)).padStart(2, '0');
+    const mm = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+    const ss = String(sec % 60).padStart(2, '0');
+    document.getElementById('simClock').textContent = `T+ ${hh}:${mm}:${ss}`;
+
+    const badge = document.getElementById('statusBadge');
+    if (state.melted) { badge.textContent = 'CORE MELTDOWN'; badge.className = 'badge crit'; }
+    else if (rhoPcm >= 650) { badge.textContent = 'PROMPT CRITICAL (>$1)'; badge.className = 'badge crit'; }
+    else if (state.voidFrac >= 0.99) { badge.textContent = 'BOILED DRY'; badge.className = 'badge warn'; }
+    else if (Math.abs(rhoPcm) < 35) { badge.textContent = 'CRITICAL'; badge.className = 'badge ok'; }
+    else if (rhoPcm > 0) { badge.textContent = 'SUPERCRITICAL'; badge.className = 'badge warn'; }
+    else { badge.textContent = 'SUBCRITICAL'; badge.className = 'badge'; }
+  }
+
+  function syncInputsFromState() {
+    document.getElementById('rodSlider').value = state.rods.toFixed(1);
+    document.getElementById('rodVal').textContent = state.rods.toFixed(1) + '%';
+    document.getElementById('boronSlider').value = state.boronPpm;
+    document.getElementById('boronVal').textContent = state.boronPpm + ' ppm';
+    const bBtn = document.getElementById('boronToggle');
+    bBtn.textContent = state.boronOn ? 'Inject: ON' : 'Inject: OFF';
+    bBtn.className = state.boronOn ? 'active' : '';
+    document.getElementById('flowSlider').value = state.flow;
+    document.getElementById('flowVal').textContent = state.flow + '%';
+  }
+
+  window.nudgeRods = (delta) => {
+    state.rods = Math.max(0, Math.min(100, state.rods + delta));
+    syncInputsFromState();
+  };
+
+  // === 9. EVENT LISTENERS ===
+  document.getElementById('rodSlider').addEventListener('input', e => {
+    state.rods = parseFloat(e.target.value);
+    document.getElementById('rodVal').textContent = state.rods.toFixed(1) + '%';
+  });
+  document.getElementById('boronSlider').addEventListener('input', e => {
+    state.boronPpm = parseInt(e.target.value, 10);
+    if (state.boronPpm > 0 && !state.boronOn) state.boronOn = true;
+    syncInputsFromState();
+  });
+  document.getElementById('boronToggle').addEventListener('click', () => {
+    state.boronOn = !state.boronOn;
+    if (state.boronOn && state.boronPpm === 0) state.boronPpm = 250;
+    syncInputsFromState();
+  });
+  document.getElementById('flowSlider').addEventListener('input', e => {
+    state.flow = parseInt(e.target.value, 10);
+    document.getElementById('flowVal').textContent = state.flow + '%';
+  });
+  document.getElementById('scramBtn').addEventListener('click', () => {
+    state.rods = 100;
+    syncInputsFromState();
+  });
+  document.getElementById('pulseBtn').addEventListener('click', () => {
+    state.n = Math.min(10, state.n + 0.08);
+    for (let i = 0; i < 30; i++) spawnNeutron('fast');
+  });
+  document.getElementById('megaPulseBtn').addEventListener('click', () => {
+    state.n = Math.min(12, state.n + 1.25);
+    for (let i = 0; i < 120; i++) spawnNeutron('fast');
+  });
+  document.getElementById('pauseBtn').addEventListener('click', e => {
+    paused = !paused;
+    e.target.textContent = paused ? 'Resume Simulation' : 'Freeze / Pause';
+    e.target.className = paused ? 'active' : '';
+  });
+  document.getElementById('resetBtn').addEventListener('click', () => resetToPreset('full100'));
+
+  document.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => resetToPreset(btn.dataset.preset));
+  });
+  document.querySelectorAll('[data-warp]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      warp = parseInt(btn.dataset.warp, 10);
+      document.querySelectorAll('[data-warp]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  document.getElementById('step15m').addEventListener('click', () => jumpTime(900));
+  document.getElementById('step1h').addEventListener('click', () => jumpTime(3600));
+  document.getElementById('step4h').addEventListener('click', () => jumpTime(14400));
+  document.getElementById('step8h').addEventListener('click', () => jumpTime(28800));
+
+  document.getElementById('selftestBtn').addEventListener('click', () => {
+    runSelfTests();
+    document.getElementById('testModal').classList.add('open');
+  });
+  document.getElementById('closeModal').addEventListener('click', () => {
+    document.getElementById('testModal').classList.remove('open');
+  });
+
+  // === 10. MAIN LOOP ===
+  function loop(now) {
+    const dtReal = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+
+    if (!paused) {
+      const dtXe = dtReal * warp;
+      const dtKin = Math.min(0.4, dtReal * Math.min(warp, 10));
+      stepPhysics(state, dtKin, dtXe);
+
+      sampleAccum += dtReal;
+      if (sampleAccum >= 0.25) {
+        sampleAccum = 0;
+        recordPowerSample();
+      }
+      xeSampleAccum += dtXe;
+      if (xeSampleAccum >= (warp > 10 ? 120 : 10)) {
+        xeSampleAccum = 0;
+        recordXeSample();
+      }
+      const sf = computeSixFactors(state);
+      updateParticles(dtReal, sf);
+      updateUI(sf);
+      drawCore(sf);
+      drawPowerChart();
+      drawXeChart();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  resetToPreset('full100');
+  runSelfTests();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
